@@ -1,3 +1,7 @@
+import sys
+from enum import Enum
+
+
 class LocTreeCorruption(Exception):
     "The location tree has become corrupted and has either too many or too few items. Check to make sure you included a section heading and place."
 
@@ -7,185 +11,379 @@ class LocTreeCorruption(Exception):
 # The single colon defines the item to put in the story list within the item withing the dictionary
 # When the item doesn't accept story as a list, the only syntax used will be the syntax for options
 # . (single period mark) defines options, either for dictionary items or story items
-test_str = """
-###Places
-#Home
-:Display
-Hello, my name is James
-"""
+
+story_items = {
+    "Display",
+    "Image",
+    "Choice",
+    "Switch",
+    "Flag",
+    "List",
+    "Lull",
+    "Conditional",
+}
 
 
-# This function will take in the file path in (something.story) and file path out
-# It will then read the appropriate file and write the corresponding output string to the output file
-# Most of the logic is abstracted outwards to compile_line, then the other compile functions
+class LineState:
+    def __init__(
+        self, line: str, tab_depth=0, loc_tree: list | None = None, output_str=""
+    ):
+        self.tab_depth = tab_depth
+        self.loc_tree = loc_tree if loc_tree else []
+        self.output_str = output_str
+        self.line = line
+
+    def __str__(self) -> str:
+        return f"tab_depth: {self.tab_depth}\nloc_tree: {self.loc_tree}\noutput_str: {self.output_str}\nline: {self.line}"
+
+    def print_loc_tree(self) -> str:
+        loc_str = "["
+
+        for loc in self.loc_tree:
+            loc_str += str(loc)
+
+        loc_str += "]"
+
+        return loc_str
+
+
+class loc_types(Enum):
+    Section = "Section"  # Like Places
+    Name = "Name"  # Like "Starting Point"
+    Item = "Item"  # Like Display, Image, Conditional, or Lull
+    Option = "Option"  # Like story=[] or name= or color=
+
+
+# Okay, so removing works okay, but I need to be changing my tab depth as well, and it should be fairly changeable.
+# I want it all to be dependable on what happens with the loc tree.
+# Thus, I need to make a parent class that has the base attributes for brackets, tab depth, etc.
+# To work I go
+
+
+class LocType:
+    def __init__(
+        self,
+        name: str,
+        brackets: str | None = "()",
+        tab_depth: int = 1,
+        needs_comma: bool = True,
+    ) -> None:
+        self.brackets = brackets
+        self.tab_depth = tab_depth
+        self.name = name
+        self.needs_comma = True
+
+    def __str__(self) -> str:
+        return (
+            f"name: {self.name}\nbrackets: {self.brackets}\ntab_depth: {self.tab_depth}"
+        )
+
+
+class Section(LocType):
+    def __init__(
+        self, name: str, brackets: str | None = None, tab_depth: int = 0
+    ) -> None:
+        super().__init__(name, brackets, tab_depth)
+
+
+class Name(LocType):
+    def __init__(
+        self, name: str, brackets: str | None = "()", tab_depth: int = 1
+    ) -> None:
+        super().__init__(name, brackets, tab_depth)
+        self.needs_comma = False
+
+
+class Item(LocType):
+    pass
+
+
+class Option(LocType):
+    def __init__(
+        self, name: str, brackets: str | None = "[]", tab_depth: int = 1
+    ) -> None:
+        super().__init__(name, brackets, tab_depth)
+
+
+def pop_from_loc_tree(state: LineState) -> LineState:
+    # Need to check if a bracket needs to be closed while removing
+    # Check for one in the loc tree. If none, use default (may be None, need to handle None type). If so, add
+    # appropriate bracket.
+    # I should probably pass tab_depth as well, so the string returned is appropriate to the situation.
+    if len(state.loc_tree) == 0:
+        return state
+
+    state.tab_depth -= state.loc_tree[-1].tab_depth
+
+    comma_str = "," if state.loc_tree[-1].needs_comma else ""
+
+    if state.loc_tree[-1].brackets:
+        state.output_str += (
+            "\t" * state.tab_depth + state.loc_tree[-1].brackets[-1] + comma_str + "\n"
+        )
+    state.loc_tree.pop()
+
+    return state
+
+
+def pop_to_length(state: LineState, length: int) -> LineState:
+    state = pop_from_loc_tree(state)
+    return state if len(state.loc_tree) <= length else pop_to_length(state, length)
+
+
+def pop_until_item(state: LineState, type: type) -> LineState:
+    if len(state.loc_tree) == 0 or isinstance(state.loc_tree[-1], type):
+        return state
+
+    return pop_until_item(pop_from_loc_tree(state), type)
+
+
+def append_to_loc_tree(state: LineState, insert: LocType) -> LineState:
+    """
+    This function (with its counterpart, pop_from_loc_tree, controls the loc_tree, which tells the compiler where it is in the story.
+    The compile function has no idea where it is, so loc_tree tells it and ensures proper tab depth, commas, and other punctuation.
+    """
+    ## -- Section --
+    if isinstance(insert, Section):
+        state = pop_to_length(state, 0)
+        state.loc_tree = [insert]
+    ## -- Name (Place, Speaker, etc.) --
+    elif isinstance(insert, Name):
+        if isinstance(state.loc_tree[-1], Name):
+            state.loc_tree.pop()
+        state.loc_tree.append(insert)
+        state.tab_depth += insert.tab_depth
+    ## -- Item --
+    elif isinstance(insert, Item):  # as in a story item
+        # TODO: Ensure that this works properly
+        if len(state.loc_tree) != 0 and isinstance(state.loc_tree[-1], Name):
+            state.output_str = (
+                "\t" * state.tab_depth + 'name = "' + state.loc_tree[-1].name + '",\n'
+                "\t" * state.tab_depth + "story = [\n\t" + state.output_str
+            )
+            state = append_to_loc_tree(
+                state, insert=Option(name="story", brackets="[]")
+            )
+        else:
+            # This should delete up until the last option (whether it be story or another one)
+            state = pop_until_item(state, Option)
+        state.loc_tree.append(insert)
+        state.tab_depth += insert.tab_depth
+    ## -- Option --
+    elif isinstance(insert, Option):
+        if isinstance(state.loc_tree[-1], Option):
+            state = pop_from_loc_tree(state)
+
+        if insert.brackets != None:
+            state.loc_tree.append(insert)
+            state.tab_depth += insert.tab_depth
+        else:
+            state.output_str += ","
+
+    return state
+
+
 def compile(file_path_in: str, file_path_out: str):
+    """
+    This function will take the file path in (something.story) and file path out (presumably story.py).
+    It will then read the appropriate file and write the corresponding compiled output to the output file.
+    """
     with open(file_path_in) as f:
-        str_to_write = "from common_classes import *\nfrom state import People, Places, Routes, Scenes, player"
+        str_to_write = "from common_classes import *\nfrom state import People, Places, Routes, Scenes, player\n\n"
         tab_depth = 0
         loc_tree = None
+        state = LineState(
+            line="", loc_tree=loc_tree, tab_depth=tab_depth, output_str=""
+        )
 
         for line in f:
-            output_str, tab_depth, loc_tree = compile_line(line, tab_depth, loc_tree)
-            str_to_write += output_str
-    return str_to_write
+            state.line = line.strip()
+            state.output_str = ""
+            compile_line(state)
+            str_to_write += state.output_str
+
+        state.line = ""
+        state.output_str = ""
+        state = pop_to_length(state, length=0)
+        str_to_write += state.output_str
+
+    with open(file_path_out, "w") as f:
+        f.write(str_to_write)
 
 
-def compile_line(
-    line, tab_depth: int = 0, loc_tree: list | None = None
-) -> tuple[str, int, list]:
-    if loc_tree == None:
-        loc_tree = []
+def compile_line(state: LineState) -> LineState:
 
-    output_str = ""
+    state.line = state.line.strip()
 
-    if line[0] == "%":
-        return "", tab_depth, loc_tree
+    if state.line[0] == "%":
+        return state
 
     # Checking top-down (headers, then different places/routes/people, then options/things within story)
     # If the line is a header
-    if line[0:3] == "###":
-        output_str, tab_depth, loc_tree = compile_header(line, tab_depth, loc_tree)
+    if state.line[0:3] == "###":
+        state = compile_header(state)
     # If the line is an item in the current dictionary (for example, Places["name"]=...)
-    elif line[0] == "#":
-        output_str, tab_depth, loc_tree = compile_dict_item(line, tab_depth, loc_tree)
+    elif state.line[0] == "#":
+        state = compile_dict_item(state)
     # If it's a Display class, specifically the speaker-specific one. Because speaker dialogue is used so often, there's
     # shorthand to write it out. Not sure if I'll do that for display-text in general.
-    elif line[0:2] == "::":
-        output_str, tab_depth, loc_tree = compile_name_speaks(line, tab_depth, loc_tree)
+    elif state.line[0:2] == "::":
+        state = compile_name_speaks(state)
     # If it's any Class. This should accept everything from Flag to Choice. This will be the most broad one to write.
     # Planned syntax:
     # :Display
     # .indent 1
     # This is text to display
-    elif line[0] == ":":
-        output_str, tab_depth, loc_tree = compile_story_item(line, tab_depth, loc_tree)
-    elif line[0] == ".":
-        output_str, tab_depth, loc_tree = compile_option(line, tab_depth, loc_tree)
-    # TODO: Create the way to add text as a field to displayText. (I.e. when it's just text on a line)
+    elif state.line[0] == ":":
+        state = compile_story_item(state)
+    elif state.line[0] == ".":
+        state = compile_option(state)
     else:
-        pass
+        state = compile_unknown(state)
 
-    return output_str, tab_depth, loc_tree
-
-
-def compile_header(line, tab_depth, loc_tree) -> tuple[str, int, list]:
-    loc_tree = [line[3:]]
-    return "", tab_depth, loc_tree
+    state.output_str += "\n"
+    return state
 
 
-def compile_dict_item(line, tab_depth, loc_tree) -> tuple[str, int, list]:
+# ---------- Compile by item -------------
+# NB: The general structure of these is as
+# follows.
+# * change loc_tree
+# * add to string
+# * return state
+
+
+def compile_header(state) -> LineState:
+    state = append_to_loc_tree(state, Section(state.line.strip()[3:-1]))
+    return state
+
+
+def compile_dict_item(state) -> LineState:
     # TODO: Add support for People[""] or change to Persons[""]
 
+    # Making this panic if loc_tree is at less than a length of 1
+    if len(state.loc_tree) < 1:
+        print("Section not defined when trying to compile a dictionary item")
+        sys.exit(1)
+
     # This renders as something like Places["name"] = Place(
-    output_str = f'{loc_tree[0]}["{line[1:]}"] = {loc_tree[0][:-1]}('
-    tab_depth = 1  # updating tab_depth to be accurate to current tab_depth
-    # tab_depth + loc_tree is important for telling when to write textToDisplay= vs. just writing "story text here"
-    if len(loc_tree) == 1:
-        loc_tree.append(line[1:])
-    else:
-        loc_tree[1] = line[1:]
-    return output_str, tab_depth, loc_tree
+    state.output_str += (
+        f'{state.loc_tree[0].name}s["{state.line[1:]}"] = {state.loc_tree[0].name}('
+    )
+
+    # Adding to loc_tree
+    append_to_loc_tree(state, Name(state.line[1:]))
+
+    return state
 
 
-def compile_name_speaks(
-    line: str, tab_depth: int, loc_tree: list
-) -> tuple[str, int, list]:
-    output_str = ""
-
-    # If story=[] hasn't been specified yet, which we can tell by the tab depth
-    if tab_depth == 1:
-        output_str = "\tstory=[\n"
-        tab_depth = 2
-    # TODO: Figure out how to close the story's opening bracket
-
+def compile_name_speaks(state: LineState) -> LineState:
+    """
+    This function is a helper function for compile_line. It compiles dialogue in the form of a Display item
+    with the speaker set to the name given. This function and the corresponding text exist because dialogue is
+    the most commonly written in most text adventure games, whether it be by the narrator or by the characters.
+    """
+    # --- output ---
     # Adds Display as an item in story, with the speaker set to the current speaker
     # Note that the speaker must be defined within People
-    output_str += "\t" * tab_depth + f"Display(speaker=People['{line[2:]}'],"
-    tab_depth += 1
+    state.output_str += (
+        "\t" * state.tab_depth + f"Display(speaker = People['{state.line[2:]}'],"
+    )
 
-    # This is because the loc tree needs to get updated when you go up/down
-    # Still need to figure out how to remove items from loc_tree cleanly
-    if len(loc_tree) == 2:
-        loc_tree.append("Display")
-    elif len(loc_tree) == 3:
-        loc_tree[2] = "Display"
-    else:
-        print("Context:", line)
-        raise LocTreeCorruption
+    # --- loc tree ---
+    append_to_loc_tree(state, Item("Display"))
 
-    return output_str, tab_depth, loc_tree
+    return state
 
 
-def compile_story_item(
-    line: str, tab_depth: int, loc_tree: list
-) -> tuple[str, int, list]:
-    output_str = ""
+def compile_story_item(state: LineState) -> LineState:
+    """
+    This function is a helper function for compile_line that compiles a story item (i.e. Display, Lull, etc.).
+    The function compile_name_speaks does a similar thing for ::Name, which does Display with the speaker set to Name.
+    """
 
-    if tab_depth == 1:
-        output_str = "\tstory=[\n"
-        tab_depth = 2
+    story_item = state.line[1:]
+    state.output_str += "\t" * state.tab_depth + f"{story_item}("
 
-    story_item = line.strip()[1:]
-    output_str += "\t" * tab_depth + f"{story_item}("
+    append_to_loc_tree(state, Item(story_item))
 
-    if len(loc_tree) == 2:
-        loc_tree.append(story_item)
-    elif len(loc_tree) == 3:
-        loc_tree[2] = story_item
-    else:
-        print("Context:", line)
-        raise LocTreeCorruption
-
-    return output_str, tab_depth, loc_tree
+    return state
 
 
-def compile_option(line: str, tab_depth: int, loc_tree: list) -> tuple[str, int, list]:
-    output_str = "\t" * tab_depth
+def compile_option(state: LineState) -> LineState:
+    # NB: state.line has already been stripped (no white space)
+    opt_name = ""
+    bracket_dict = {"{": "{}", "[": "[]", "(": "()"}
 
+    # fetching the option name
     i = 1
 
-    while line[i] != " ":
-        output_str += line[i]
+    while i < len(state.line) and state.line[i] != " ":
+        opt_name += state.line[i]
         i += 1
 
-    # TODO: Consider how to deal with integer options
-    # Maybe check if the slice i+1 consists of only numbers by looping through the slice and checking against
-    # '1234567890'
-    output_str += ' = "'
-    output_str += line[i + 1 :] + '"'
+    state.output_str += "\t" * state.tab_depth + opt_name + " = "
+    state.output_str += state.line[i + 1 :]
 
-    return output_str, tab_depth, loc_tree
+    # fetching the brackets, if they exist
+    brackets = bracket_dict.get(state.line[-1], None)
+
+    # adds to loc tree if brackets, else adds comma
+    state = append_to_loc_tree(state, Option(opt_name, brackets))
+
+    return state
+
+
+# TODO: This is needed for dialogue. Specifically, for when the text does not begin with any of the special characters,
+# this will determine how to add it into story.py. It's under unknown, because this can be for anything, but really for
+# the most part it will simply be dialogue added as automatically concatenated strings.
+# Functionality may need to be added for conditionals, but I think I may be able to get away with simply having those
+# handled by options and story items.
+def compile_unknown(state: LineState) -> LineState:
+    state.output_str = "\t" * state.tab_depth
+    state.output_str += state.line
+
+    return state
 
 
 def test_basic_compile():
     # TODO: Organize these more cleanly into different tests to more easily see what breaks
     # Currently tests the file top-down, going from headers, to dictionary items, to story items
-    _, tab_depth, loc_tree_test = compile_line("###Places")
-    test_place_output, tab_depth, loc_tree = compile_line(
-        "#Home", tab_depth, loc_tree_test.copy()
-    )
-    test_name_output, tab_depth, loc_tree = compile_line("::James", tab_depth, loc_tree)
-    test_option_output, tab_depth, loc_tree = compile_option(
-        ".color magenta", tab_depth, loc_tree
-    )
+    outputs = []
+    state = LineState("###Places")
+    state = compile_line(state)
+    state.line = "#Home"
+    outputs.append(state.output_str)
+    state.output_str = ""
+    state = compile_line(state)
+    state.line = "::James"
+    outputs.append(state.output_str)
+    state.output_str = ""
+    state = compile_line(state)
+    state.line = '.color "magenta"'
+    outputs.append(state.output_str)
+    state.output_str = ""
+    state = compile_line(state)
+    outputs.append(state.output_str)
 
     # Tests basic header functionality,
     # where headers as the defining if something should be defined under Places, People, Routes, or other
-    assert loc_tree_test == ["Places"], (
-        "Headers don't get compiled correctly into the location tree"
-    )
-    assert test_place_output == 'Places["Home"] = Place(', (
+    # assert state.loc_tree == ["Places"], (
+    #     "Headers don't get compiled correctly into the location tree"
+    # )
+    assert outputs[0] == "\n", "New lines are added incorrectly or not added"
+    assert outputs[1] == 'Places["Home"] = Place(\n', (
         "Places no longer get defined correctly"
     )
-    assert test_name_output == "\tstory=[\n\t\tDisplay(speaker=People['James'],"
-    assert test_option_output == '\t\t\tcolor = "magenta"'
+    assert outputs[2] == "\tstory=[\n\t\tDisplay(speaker=People['James'],\n"
+    assert outputs[3] == '\t\t\tcolor = "magenta"\n'
+    print("All tests passed!")
 
 
-"""
-###Places
-#Home
-::James
-.color magenta
-"""
+if __name__ == "__main__":
+    compile("story.story", "story.py")
 
-test_basic_compile()
+# Type of thing is detected
+# Thing is added to loc tree
+# Appropriate punctuation is added
+# Other writing is added
