@@ -24,6 +24,8 @@ story_items = {
 }
 
 
+## ----------- Defining Loc Tree Methods and Loc Types -----------
+# --- Line State ---
 class LineState:
     def __init__(
         self, line: str, tab_depth=0, loc_tree: list | None = None, output_str=""
@@ -47,6 +49,7 @@ class LineState:
         return loc_str
 
 
+# --- LocTypes ---
 class loc_types(Enum):
     Section = "Section"  # Like Places
     Name = "Name"  # Like "Starting Point"
@@ -54,13 +57,12 @@ class loc_types(Enum):
     Option = "Option"  # Like story=[] or name= or color=
 
 
-# Okay, so removing works okay, but I need to be changing my tab depth as well, and it should be fairly changeable.
-# I want it all to be dependable on what happens with the loc tree.
-# Thus, I need to make a parent class that has the base attributes for brackets, tab depth, etc.
-# To work I go
-
-
 class LocType:
+    """
+    A parent class to all the various LocTypes out there. These help with determining what locations in the loc tree
+    are.
+    """
+
     def __init__(
         self,
         name: str,
@@ -68,30 +70,60 @@ class LocType:
         tab_depth: int = 1,
         needs_comma: bool = True,
     ) -> None:
+        self.name = name
         self.brackets = brackets
         self.tab_depth = tab_depth
-        self.name = name
-        self.needs_comma = True
+        self.needs_comma = needs_comma
 
     def __str__(self) -> str:
         return (
             f"name: {self.name}\nbrackets: {self.brackets}\ntab_depth: {self.tab_depth}"
         )
 
+    def __eq__(self, other) -> bool:
+        """
+        This equal function tests traits to see if they match. If you give a trait for the thing to compare a null value it will pass against others.
+        Define your mask/trait, then check if other == mask. Some attributes cannot be handed None as their value, so their 'null' values are listed below:
+        - name: ""
+        - brackets: None
+        - tab_depth: -1
+        - needs_comma: None (may not be handed None in the init function, would need a manual override after init)
+        """
+        # Note: I have left it such that None for any of the arguments will match, even though they cannot be defined as
+        # None in the init. This is for making masks to see if it fits different loc types.
+        return (
+            isinstance(other, type(self))
+            and (other.name == None or other.name == "" or other.name == self.name)
+            and (other.brackets == None or other.brackets == self.brackets)
+            and (
+                other.tab_depth == None
+                or other.tab_depth == -1
+                or other.tab_depth == self.tab_depth
+            )
+            and (other.needs_comma == None or other.needs_comma == self.needs_comma)
+        )
+
 
 class Section(LocType):
     def __init__(
-        self, name: str, brackets: str | None = None, tab_depth: int = 0
+        self,
+        name: str,
+        brackets: str | None = None,
+        tab_depth: int = 0,
+        needs_comma: bool = False,
     ) -> None:
-        super().__init__(name, brackets, tab_depth)
+        super().__init__(name, brackets, tab_depth, needs_comma)
 
 
 class Name(LocType):
     def __init__(
-        self, name: str, brackets: str | None = "()", tab_depth: int = 1
+        self,
+        name: str,
+        brackets: str | None = "()",
+        tab_depth: int = 1,
+        needs_comma: bool = False,
     ) -> None:
-        super().__init__(name, brackets, tab_depth)
-        self.needs_comma = False
+        super().__init__(name, brackets, tab_depth, needs_comma)
 
 
 class Item(LocType):
@@ -100,16 +132,17 @@ class Item(LocType):
 
 class Option(LocType):
     def __init__(
-        self, name: str, brackets: str | None = "[]", tab_depth: int = 1
+        self,
+        name: str,
+        brackets: str | None = "[]",
+        tab_depth: int = 1,
+        needs_comma: bool = True,
     ) -> None:
-        super().__init__(name, brackets, tab_depth)
+        super().__init__(name, brackets, tab_depth, needs_comma)
 
 
+# --- Loc Tree Methods ---
 def pop_from_loc_tree(state: LineState) -> LineState:
-    # Need to check if a bracket needs to be closed while removing
-    # Check for one in the loc tree. If none, use default (may be None, need to handle None type). If so, add
-    # appropriate bracket.
-    # I should probably pass tab_depth as well, so the string returned is appropriate to the situation.
     if len(state.loc_tree) == 0:
         return state
 
@@ -121,6 +154,7 @@ def pop_from_loc_tree(state: LineState) -> LineState:
         state.output_str += (
             "\t" * state.tab_depth + state.loc_tree[-1].brackets[-1] + comma_str + "\n"
         )
+
     state.loc_tree.pop()
 
     return state
@@ -131,8 +165,8 @@ def pop_to_length(state: LineState, length: int) -> LineState:
     return state if len(state.loc_tree) <= length else pop_to_length(state, length)
 
 
-def pop_until_item(state: LineState, type: type) -> LineState:
-    if len(state.loc_tree) == 0 or isinstance(state.loc_tree[-1], type):
+def pop_until_item(state: LineState, type: LocType) -> LineState:
+    if len(state.loc_tree) == 0 or state.loc_tree[-1] == type:
         return state
 
     return pop_until_item(pop_from_loc_tree(state), type)
@@ -155,18 +189,17 @@ def append_to_loc_tree(state: LineState, insert: LocType) -> LineState:
         state.tab_depth += insert.tab_depth
     ## -- Item --
     elif isinstance(insert, Item):  # as in a story item
-        # TODO: Ensure that this works properly
         if len(state.loc_tree) != 0 and isinstance(state.loc_tree[-1], Name):
-            state.output_str = (
+            state.output_str += (
                 "\t" * state.tab_depth + 'name = "' + state.loc_tree[-1].name + '",\n'
-                "\t" * state.tab_depth + "story = [\n\t" + state.output_str
+                "\t" * state.tab_depth + "story = [\n"
             )
             state = append_to_loc_tree(
                 state, insert=Option(name="story", brackets="[]")
             )
         else:
-            # This should delete up until the last option (whether it be story or another one)
-            state = pop_until_item(state, Option)
+            # this will delete until the last location in the loc tree is an Option
+            state = pop_until_item(state, Option("", "[]", needs_comma=True))
         state.loc_tree.append(insert)
         state.tab_depth += insert.tab_depth
     ## -- Option --
@@ -183,6 +216,31 @@ def append_to_loc_tree(state: LineState, insert: LocType) -> LineState:
     return state
 
 
+def is_direct_descendant_of(state: LineState, type: LocType):
+    """
+    Checks for direct descendance from the specified type, specifically if the specified type occurred within the past one or two locs.
+
+    ### Return Values
+    0 - if not descended of type
+    1 - if type was the last loc
+    2 - if type was the second to last loc
+    """
+    match len(state.loc_tree):
+        case 0:
+            return 0
+        case 1:
+            return 1 if state.loc_tree[0] == type else 0
+        case _:
+            if state.loc_tree[-2] == type:
+                return 2
+            elif state.loc_tree[-1] == type:
+                return 1
+            else:
+                return 0
+
+
+## --------- Compile Methods ---------
+# --- Main Function ---
 def compile(file_path_in: str, file_path_out: str):
     """
     This function will take the file path in (something.story) and file path out (presumably story.py).
@@ -259,20 +317,20 @@ def compile_header(state) -> LineState:
 
 
 def compile_dict_item(state) -> LineState:
-    # TODO: Add support for People[""] or change to Persons[""]
+    # TODO: Add support for People[""] or change to Persons[""] (Change to Persons)
 
     # Making this panic if loc_tree is at less than a length of 1
     if len(state.loc_tree) < 1:
         print("Section not defined when trying to compile a dictionary item")
         sys.exit(1)
 
-    # This renders as something like Places["name"] = Place(
-    state.output_str += (
-        f'{state.loc_tree[0].name}s["{state.line[1:]}"] = {state.loc_tree[0].name}('
-    )
-
     # Adding to loc_tree
     append_to_loc_tree(state, Name(state.line[1:]))
+
+    # This renders as something like Places["name"] = Place(
+    print("|" + state.output_str + "|")
+    print("|" + "\t" * (state.tab_depth - state.loc_tree[-1].tab_depth) + "|")
+    state.output_str += f'{"\t" * (state.tab_depth - state.loc_tree[-1].tab_depth)}{state.loc_tree[0].name}s["{state.line[1:]}"] = {state.loc_tree[0].name}('
 
     return state
 
@@ -283,15 +341,16 @@ def compile_name_speaks(state: LineState) -> LineState:
     with the speaker set to the name given. This function and the corresponding text exist because dialogue is
     the most commonly written in most text adventure games, whether it be by the narrator or by the characters.
     """
+    # --- loc tree ---
+    append_to_loc_tree(state, Item("Display"))
+
     # --- output ---
     # Adds Display as an item in story, with the speaker set to the current speaker
     # Note that the speaker must be defined within People
     state.output_str += (
-        "\t" * state.tab_depth + f"Display(speaker = People['{state.line[2:]}'],"
+        "\t" * (state.tab_depth - state.loc_tree[-1].tab_depth)
+        + f"Display(speaker = People['{state.line[2:]}'],"
     )
-
-    # --- loc tree ---
-    append_to_loc_tree(state, Item("Display"))
 
     return state
 
@@ -303,9 +362,14 @@ def compile_story_item(state: LineState) -> LineState:
     """
 
     story_item = state.line[1:]
-    state.output_str += "\t" * state.tab_depth + f"{story_item}("
 
+    # --- loc tree ---
     append_to_loc_tree(state, Item(story_item))
+
+    # --- output ---
+    state.output_str += (
+        "\t" * (state.tab_depth - state.loc_tree[-1].tab_depth) + f"{story_item}("
+    )
 
     return state
 
@@ -340,8 +404,26 @@ def compile_option(state: LineState) -> LineState:
 # Functionality may need to be added for conditionals, but I think I may be able to get away with simply having those
 # handled by options and story items.
 def compile_unknown(state: LineState) -> LineState:
-    state.output_str = "\t" * state.tab_depth
-    state.output_str += state.line
+    """
+    This function will compile unknown texts. If it is the child or grandchild of Display, it will turn it into text by
+    putting quotation marks around it for implicit concatenation. The exception will be if the bracket types are square,
+    in which case it will add commas after the quotation marks.
+    """
+
+    match is_direct_descendant_of(state, Item("Display")):
+        case 0:
+            state.output_str = "\t" * state.tab_depth + state.line
+        case 1:
+            state.output_str = "\t" * state.tab_depth + "textToDisplay = (\n"
+            state = append_to_loc_tree(state, Option("textToDisplay", "()"))
+            state.output_str += "\t" * state.tab_depth + '"' + state.line + '"'
+        case 2:
+            if isinstance(last := state.loc_tree[-1], Option):
+                state.output_str = "\t" * state.tab_depth + '"' + state.line + '"'
+                if last.brackets == "{}" or last.brackets == "[]":
+                    state.output_str += ","
+            else:
+                state.output_str = "\t" * state.tab_depth + state.line
 
     return state
 

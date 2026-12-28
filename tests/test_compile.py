@@ -7,6 +7,9 @@ from compiler import *
 def test_basic_compile():
     # TODO: Organize these more cleanly into different tests to more easily see what breaks
     # Currently tests the file top-down, going from headers, to dictionary items, to story items
+    # Would it be best to test that the python can be run by the game? Because I may change the syntax I desire for
+    # each. It could be better to define an __eq__ trait for the Place class and then, after having it write the python,
+    # attempt to assert whether the written definition is equivalent to the existing one.
     outputs = []
     state = LineState("###Places")
     state = compile_line(state)

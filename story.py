@@ -9,5 +9,16 @@ Places["Intro"] = Place(
 			speaker = Person("James"),
 			textToDisplay = "How are you doing?",
 		),
+		Display(speaker = People['Neville'],
+			textToDisplay = (
+				"Doing fine"
+				"How about yourself?"
+			),
+		),
+		Display(speaker = People['James'],
+			textToDisplay = (
+				"Doing well"
+			),
+		),
 	],
 )
