@@ -257,7 +257,8 @@ def compile(file_path_in: str, file_path_out: str):
         for line in f:
             state.line = line.strip()
             state.output_str = ""
-            compile_line(state)
+            if len(state.line) > 0:
+                compile_line(state)
             str_to_write += state.output_str
 
         state.line = ""
@@ -296,7 +297,13 @@ def compile_line(state: LineState) -> LineState:
         state = compile_story_item(state)
     elif state.line[0] == ".":
         state = compile_option(state)
+    elif state.line[0:7] == "!close":
+        state = pop_from_loc_tree(state)
+    elif state.line[0] in "{([])}":
+        pass  # TODO: Create a new function to close brackets like that
     else:
+        if state.line[0] == "\\" and len(state.line) > 1:
+            state.line = state.line[1:]
         state = compile_unknown(state)
 
     state.output_str += "\n"
@@ -328,8 +335,6 @@ def compile_dict_item(state) -> LineState:
     append_to_loc_tree(state, Name(state.line[1:]))
 
     # This renders as something like Places["name"] = Place(
-    print("|" + state.output_str + "|")
-    print("|" + "\t" * (state.tab_depth - state.loc_tree[-1].tab_depth) + "|")
     state.output_str += f'{"\t" * (state.tab_depth - state.loc_tree[-1].tab_depth)}{state.loc_tree[0].name}s["{state.line[1:]}"] = {state.loc_tree[0].name}('
 
     return state
