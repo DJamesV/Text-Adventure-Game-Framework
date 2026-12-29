@@ -4,7 +4,7 @@ from common_classes import *  # noqa - Tighten imports once more polished
 
 
 class Player:
-    def __init__(self, name, player_color="light_grey"):
+    def __init__(self, name, player_color):
         self.is_defending = False
         self.is_first = False
 
@@ -160,13 +160,14 @@ class Player:
 
     def gain_knowledge(self, knowledge: Knowledge):  # noqa - Tighten imports
         print(f"    You realize that {colored(knowledge.knowledge, self.player_color)}")
-
-        self.secrets[knowledge.name] = knowledge.knowledge
+        PlayerUpdater("secrets", knowledge.knowledge, "add", knowledge.name).do(
+            self, None
+        )
 
     def gain_item(self, item):
-        color_to_print = item.get_item_color() or self.player_color
+        color_to_print = item.get_item_color()
         print(f" You have gained {colored(item.name, color_to_print)}")
-        self.inventory[item.name] = item
+        PlayerUpdater("inventory", item, "add", item.name).do(self, None)
 
     # TODO: Decide if this stays here or goes elsewhere
     def enumerate_loot(self, lvl, hp, atk, items, color):
