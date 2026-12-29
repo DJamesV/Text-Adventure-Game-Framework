@@ -1,19 +1,27 @@
 from common_classes import *
-from state import People, Places, Routes, Scenes, player
+from state import Persons, Places, Routes, Scenes, player
 
-start_here = Switch(SwitchToTypes.Scene, "intro")
+Persons["James"] = Person(
+    name="James",
+)
+Persons["Neville"] = Person(
+    name="Neville",
+)
 
-
-def main():
-    player.name = "Test Human"
-
-    People["System"] = Person("???", speechColor="light_grey")
-
-    # Quick placeholder scene
-    Scenes["intro"] = Scene(
-        [
-            Display("WHAT IS YOUR NAME?:n:SPEAK, HUMAN.", speaker=People["System"]),
-            # Get some way to get the players name here.
-            Display(f"GREETINGS, {player.name}"),
-        ]
-    )
+Places["Intro"] = Place(
+    name="Intro",
+    story=[
+        Display(
+            speaker=Person("James"),
+            textToDisplay="How are you doing?",
+        ),
+        Display(
+            speaker=Persons["Neville"],
+            textToDisplay=("Doing fineHow about yourself?"),
+        ),
+        Display(
+            speaker=Persons["James"],
+            textToDisplay=("Doing well"),
+        ),
+    ],
+)
