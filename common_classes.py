@@ -306,7 +306,7 @@ class Playable:  # Every playable class will extend this function
         return 1
 
 
-## Classes For Story Play
+## ---------------- Classes For Story Play --------------------
 
 
 # a class that returns a certain item to switch to
@@ -436,7 +436,7 @@ class Choice(
 
 class Conditional(
     Playable
-):  # for conditional. Intended to add functionality for just a list, but it's not yet build that way. I may do that later.
+):  # for conditional. Intended to add functionality for just a list, but it's not yet built that way. I may do that later.
     def __init__(self, storyToUse: list[list], conditionsForStoryLine: list):
         """
         ## Description
@@ -664,7 +664,7 @@ class Place(Playable):
     def __init__(
         self,
         name,
-        welcome_message,
+        story,
         places: dict[str, SubPlace] = {},  # noqa: B006 - This is for the error code about setting mutable data types by default, but I want people to be able to see/change these.
         people: dict[str, Person] = {},  # noqa: B006
         routes_elsewhere: dict[str, Route] = {},  # noqa: B006
@@ -673,10 +673,10 @@ class Place(Playable):
         self.places = places
         self.people = people
         self.routes_elsewhere = routes_elsewhere
-        self.welcome_message = welcome_message
+        self.story = story
 
     def explore(self, player):
-        return self.playStory(player, self.welcome_message)
+        return self.playStory(player, self.story)
 
     # TODO: Integrate SubPlace more fully, consider the usefulness of this function and whether it should stay.
     def addSubPlace(

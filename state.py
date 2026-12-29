@@ -1,6 +1,6 @@
 from player_class import Player
 
-People = {}
+Persons = {}
 Places = {}
 Routes = {}
 Scenes = {}

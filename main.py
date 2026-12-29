@@ -1,13 +1,8 @@
 import sys
 
 import story
-from common_classes import (
-    Display,
-    GameException,
-    QuitException,
-    SwitchToTypes,
-)
-from state import People, Places, Routes, Scenes, player
+from common_classes import Display, GameException, QuitException, SwitchToTypes
+from state import Persons, Places, Routes, Scenes, player
 
 story.main()
 
@@ -39,23 +34,23 @@ try:
 
 
 except QuitException:
-    Display("Quit requested. Exiting.", speaker=People["System"]).do(None, None)
+    Display("Quit requested. Exiting.", speaker=Persons["System"]).do(None, None)
     sys.exit(0)
 
 except ValueError:
     Display(
         "There was a Value Error while playing through the story. Don't worry - this one isn't your fault.",
-        speaker=People["System"],
+        speaker=Persons["System"],
     ).do(None, None)
     Display(
         "Please contact the devs for assistance (first check for existing bug reports).",
-        speaker=People["System"],
+        speaker=Persons["System"],
     ).do(None, None)
-    raise
+    raise  # Here for debugging
     sys.exit(1)  # will do something once 'raise' is removed
 
 except SystemError:
-    Display("An unkown System Error occured.", speaker=People["System"].do(None, None))
+    Display("An unkown System Error occured.", speaker=Persons["System"].do(None, None))
     Display(
-        "You're welcome to file a bug report.", speaker=People["System"].do(None, None)
+        "You're welcome to file a bug report.", speaker=Persons["System"].do(None, None)
     )
