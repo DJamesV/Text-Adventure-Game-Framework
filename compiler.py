@@ -183,8 +183,10 @@ def append_to_loc_tree(state: LineState, insert: LocType) -> LineState:
         state.loc_tree = [insert]
     ## -- Name (Place, Speaker, etc.) --
     elif isinstance(insert, Name):
-        if isinstance(state.loc_tree[-1], Name):
-            state.loc_tree.pop()
+        if isinstance(state.loc_tree[-1], Name) or state.loc_tree[-1] == Option(
+            "", None, -1
+        ):
+            pop_from_loc_tree(state)
         state.loc_tree.append(insert)
         state.tab_depth += insert.tab_depth
     ## -- Item --
@@ -206,12 +208,8 @@ def append_to_loc_tree(state: LineState, insert: LocType) -> LineState:
     elif isinstance(insert, Option):
         if isinstance(state.loc_tree[-1], Option):
             state = pop_from_loc_tree(state)
-
-        if insert.brackets != None:
-            state.loc_tree.append(insert)
-            state.tab_depth += insert.tab_depth
-        else:
-            state.output_str += ","
+        state.loc_tree.append(insert)
+        state.tab_depth += insert.tab_depth
 
     return state
 
@@ -247,7 +245,7 @@ def compile(file_path_in: str, file_path_out: str):
     It will then read the appropriate file and write the corresponding compiled output to the output file.
     """
     with open(file_path_in) as f:
-        str_to_write = "from common_classes import *\nfrom state import People, Places, Routes, Scenes, player\n\n"
+        str_to_write = "from common_classes import *\nfrom state import Persons, Places, Routes, Scenes, player\n"
         tab_depth = 0
         loc_tree = None
         state = LineState(
@@ -319,24 +317,36 @@ def compile_line(state: LineState) -> LineState:
 
 
 def compile_header(state) -> LineState:
+    """
+    This compiles a header, also known as a section. Some examples would include Places and Persons.
+    All that occurs in this function is adding to the loc tree.
+    """
+    # --- loc_tree ---
     state = append_to_loc_tree(state, Section(state.line.strip()[3:-1]))
+
+    # --- returning state ---
     return state
 
 
 def compile_dict_item(state) -> LineState:
-    # TODO: Add support for People[""] or change to Persons[""] (Change to Persons)
-
+    """
+    This compiles a dictionary item, such as a Person defined in Persons, or a Place defined in Places.
+    Elsewhere, these dictionary items are referred to as Name.
+    """
+    # --- opening commands ---
     # Making this panic if loc_tree is at less than a length of 1
     if len(state.loc_tree) < 1:
         print("Section not defined when trying to compile a dictionary item")
         sys.exit(1)
 
-    # Adding to loc_tree
+    # --- loc tree ---
     append_to_loc_tree(state, Name(state.line[1:]))
 
+    # --- output ---
     # This renders as something like Places["name"] = Place(
     state.output_str += f'{"\t" * (state.tab_depth - state.loc_tree[-1].tab_depth)}{state.loc_tree[0].name}s["{state.line[1:]}"] = {state.loc_tree[0].name}('
 
+    # --- returning state ---
     return state
 
 
@@ -351,12 +361,13 @@ def compile_name_speaks(state: LineState) -> LineState:
 
     # --- output ---
     # Adds Display as an item in story, with the speaker set to the current speaker
-    # Note that the speaker must be defined within People
+    # Note that the speaker must be defined within Persons
     state.output_str += (
         "\t" * (state.tab_depth - state.loc_tree[-1].tab_depth)
-        + f"Display(speaker = People['{state.line[2:]}'],"
+        + f"Display(speaker = Persons['{state.line[2:]}'],"
     )
 
+    # --- returning state ---
     return state
 
 
@@ -380,34 +391,64 @@ def compile_story_item(state: LineState) -> LineState:
 
 
 def compile_option(state: LineState) -> LineState:
+    """
+    This function is one of the helper functions for compile lines. It compiles options, or the fields filled out for an object
+    during initialization. Some examples would include textToDisplay or name.
+    """
+    # --- opening commands/variables ---
     # NB: state.line has already been stripped (no white space)
     opt_name = ""
     bracket_dict = {"{": "{}", "[": "[]", "(": "()"}
 
     # fetching the option name
     i = 1
-
     while i < len(state.line) and state.line[i] != " ":
         opt_name += state.line[i]
         i += 1
 
-    state.output_str += "\t" * state.tab_depth + opt_name + " = "
-    state.output_str += state.line[i + 1 :]
-
     # fetching the brackets, if they exist
     brackets = bracket_dict.get(state.line[-1], None)
 
-    # adds to loc tree if brackets, else adds comma
-    state = append_to_loc_tree(state, Option(opt_name, brackets))
+    # --- output/loc tree ---
+    if brackets:
+        state = append_to_loc_tree(state, Option(opt_name, brackets))
+        state.output_str += (
+            "\t" * (state.tab_depth - 1) + opt_name + " = " + state.line[i + 1 :]
+        )
+    else:
+        state.output_str += (
+            "\t" * state.tab_depth + opt_name + " = " + state.line[i + 1 :] + ","
+        )
 
+    # --- returning state ---
     return state
 
 
-# TODO: This is needed for dialogue. Specifically, for when the text does not begin with any of the special characters,
-# this will determine how to add it into story.py. It's under unknown, because this can be for anything, but really for
-# the most part it will simply be dialogue added as automatically concatenated strings.
-# Functionality may need to be added for conditionals, but I think I may be able to get away with simply having those
-# handled by options and story items.
+def compile_brackets(state: LineState) -> LineState:
+    # --- opening variables and commands ---
+    bracket_dict = {"{": "{}", "[": "[]", "(": "()", ")": "()", "]": "[]", "}": "{}"}
+    opening_brackets = "{({"
+    closing_brackets = "})]"
+
+    # --- output/loc tree ---
+    if state.line[0] in opening_brackets:
+        append_to_loc_tree(state, Option("", bracket_dict[state.line[0]]))
+        state.output_str = (
+            "\t" * (state.tab_depth - state.loc_tree[-1].tab_depth) + state.line
+        )
+    elif (
+        state.line[0] in closing_brackets
+        and state.loc_tree[-1].brackets == bracket_dict[state.line[0]]
+    ):
+        pop_from_loc_tree(state)
+        state.output_str = "\t" * state.tab_depth + state.line
+    else:
+        state.output_str = "\t" * state.tab_depth + state.line
+
+    # --- returning state ---
+    return state
+
+
 def compile_unknown(state: LineState) -> LineState:
     """
     This function will compile unknown texts. If it is the child or grandchild of Display, it will turn it into text by
@@ -417,12 +458,16 @@ def compile_unknown(state: LineState) -> LineState:
 
     match is_direct_descendant_of(state, Item("Display")):
         case 0:
+            # changing output str (assumed no loc tree changes necessary - see compile_brackets)
             state.output_str = "\t" * state.tab_depth + state.line
         case 1:
-            state.output_str = "\t" * state.tab_depth + "textToDisplay = (\n"
+            # adding to loc tree
             state = append_to_loc_tree(state, Option("textToDisplay", "()"))
+            # changing output str
+            state.output_str = "\t" * (state.tab_depth - 1) + "textToDisplay = (\n"
             state.output_str += "\t" * state.tab_depth + '"' + state.line + '"'
         case 2:
+            # changing output str (no loc tree changes necessary)
             if isinstance(last := state.loc_tree[-1], Option):
                 state.output_str = "\t" * state.tab_depth + '"' + state.line + '"'
                 if last.brackets == "{}" or last.brackets == "[]":
@@ -430,47 +475,9 @@ def compile_unknown(state: LineState) -> LineState:
             else:
                 state.output_str = "\t" * state.tab_depth + state.line
 
+    # returning state
     return state
-
-
-def test_basic_compile():
-    # TODO: Organize these more cleanly into different tests to more easily see what breaks
-    # Currently tests the file top-down, going from headers, to dictionary items, to story items
-    outputs = []
-    state = LineState("###Places")
-    state = compile_line(state)
-    state.line = "#Home"
-    outputs.append(state.output_str)
-    state.output_str = ""
-    state = compile_line(state)
-    state.line = "::James"
-    outputs.append(state.output_str)
-    state.output_str = ""
-    state = compile_line(state)
-    state.line = '.color "magenta"'
-    outputs.append(state.output_str)
-    state.output_str = ""
-    state = compile_line(state)
-    outputs.append(state.output_str)
-
-    # Tests basic header functionality,
-    # where headers as the defining if something should be defined under Places, People, Routes, or other
-    # assert state.loc_tree == ["Places"], (
-    #     "Headers don't get compiled correctly into the location tree"
-    # )
-    assert outputs[0] == "\n", "New lines are added incorrectly or not added"
-    assert outputs[1] == 'Places["Home"] = Place(\n', (
-        "Places no longer get defined correctly"
-    )
-    assert outputs[2] == "\tstory=[\n\t\tDisplay(speaker=People['James'],\n"
-    assert outputs[3] == '\t\t\tcolor = "magenta"\n'
-    print("All tests passed!")
 
 
 if __name__ == "__main__":
     compile("story.story", "story.py")
-
-# Type of thing is detected
-# Thing is added to loc tree
-# Appropriate punctuation is added
-# Other writing is added

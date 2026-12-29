@@ -1,3 +1,8 @@
+###Persons
+#James
+.name "James"
+#Neville
+.name "Neville"
 ###Places
 #Intro
 :Display

@@ -1,24 +1,27 @@
 from common_classes import *
-from state import People, Places, Routes, Scenes, player
+from state import Persons, Places
 
+Persons["James"] = Person(
+    name="James",
+)
+Persons["Neville"] = Person(
+    name="Neville",
+)
 
 Places["Intro"] = Place(
-	name = "Intro",
-	story = [
-		Display(
-			speaker = Person("James"),
-			textToDisplay = "How are you doing?",
-		),
-		Display(speaker = People['Neville'],
-			textToDisplay = (
-				"Doing fine"
-				"How about yourself?"
-			),
-		),
-		Display(speaker = People['James'],
-			textToDisplay = (
-				"Doing well"
-			),
-		),
-	],
+    name="Intro",
+    story=[
+        Display(
+            speaker=Person("James"),
+            textToDisplay="How are you doing?",
+        ),
+        Display(
+            speaker=Persons["Neville"],
+            textToDisplay=("Doing fineHow about yourself?"),
+        ),
+        Display(
+            speaker=Persons["James"],
+            textToDisplay=("Doing well"),
+        ),
+    ],
 )
