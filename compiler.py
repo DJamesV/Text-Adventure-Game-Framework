@@ -465,11 +465,11 @@ def compile_unknown(state: LineState) -> LineState:
             state = append_to_loc_tree(state, Option("textToDisplay", "()"))
             # changing output str
             state.output_str = "\t" * (state.tab_depth - 1) + "textToDisplay = (\n"
-            state.output_str += "\t" * state.tab_depth + '"' + state.line + '"'
+            state.output_str += "\t" * state.tab_depth + '"' + state.line + ' "'
         case 2:
             # changing output str (no loc tree changes necessary)
             if isinstance(last := state.loc_tree[-1], Option):
-                state.output_str = "\t" * state.tab_depth + '"' + state.line + '"'
+                state.output_str = "\t" * state.tab_depth + '"' + state.line + ' "'
                 if last.brackets == "{}" or last.brackets == "[]":
                     state.output_str += ","
             else:

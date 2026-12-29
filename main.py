@@ -4,6 +4,7 @@ import story
 from common_classes import Display, GameException, QuitException, SwitchToTypes
 from state import Persons, Places, Routes, Scenes, player
 
+
 def goTo(switch, player):
     if switch.type == SwitchToTypes.Place:
         switchToNext = Places[switch.name].explore(player)
@@ -20,9 +21,10 @@ def goTo(switch, player):
 
 
 try:
+    # NOTE: Currently unimplemented due to compiler
     # The name may be passed on the command line (python main.py Alice); otherwise
     # the intro scene asks for it.
-    story.main(sys.argv[1] if len(sys.argv) > 1 else "")
+    # story.main(sys.argv[1] if len(sys.argv) > 1 else "")
 
     still_exploring = True
     explore_next = story.start_here

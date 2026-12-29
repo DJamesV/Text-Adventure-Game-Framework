@@ -1,3 +1,30 @@
+"""
+# Common Classes
+
+## Summary
+This is where most of the code behind this framework is
+There's two parent classes, DisplayText and TakesInput. All classes that display text (including TakesInput) inherit
+DisplayText and all classes that take input inherit TakesInput.
+
+All of these classes have a do function. Every do function takes player and place. That way every one of these
+classes can be called in the playStory method of Playable. Every class that contains a playable list will inherit
+Playable. Then, in the Playable class's explore method, playStory will be called to play through a list, typically
+passed to the Playable class in the definition as story=[some story here].
+
+## Example
+An example story class (a class that gets initialized in a list defined as a Playable class's story) would look like
+this:
+
+class SomeFunctionality(could inherit DisplaysText or TakesInput here):
+  def __init__(self, some arguments):
+      self.variable = some argument
+
+  def do(self, player, place):
+      # functionality implemented here using values passed on initialization
+
+      return (either a switch type or 1 to just go to the next item)
+"""
+
 import subprocess
 import sys
 from enum import Enum
@@ -9,28 +36,6 @@ from PyQt6.QtWidgets import QApplication, QLabel
 from termcolor import colored
 
 from commands import processCommand
-
-# This is where most of the code behind this framework is
-# There's two parent classes, DisplayText and TakesInput. All classes that display text (including TakesInput) inherit
-# DisplayText and all classes that take input inherit TakesInput.
-#
-# All of these classes have a do function. Every do function takes player and place. That way every one of these
-# classes can be called in the playStory method of Playable. Every class that contains a playable list will inherit
-# Playable. Then, in the Playable class's explore method, playStory will be called to play through a list, typically
-# passed to the Playable class in the definition as story=[some story here].
-#
-# An example story class (a class that gets initialized in a list defined as a Playable class's story) would look like
-# this:
-#
-# class SomeFunctionality(could inherit DisplaysText or TakesInput here):
-#   def __init__(self, some arguments):
-#       self.variable = some argument
-#
-#   def do(self, player, place):
-#       # functionality implemented here using values passed on initialization
-#
-#       return (either a switch type or 1 to just go to the next item)
-
 
 ### ------------------------------ Exceptions ---------------------------------
 
@@ -107,7 +112,7 @@ class DisplaysText:
         for i in range(len(formattedList) - 1):
             formattedText.replace(":l:", "")
             print(formattedText[i])
-            Lull().do()  # type: ignore
+            Lull().do()
             secondToLast = i
 
         print(formattedList[secondToLast + 1])
@@ -152,7 +157,6 @@ class TakesInput(
             return dataIn
 
     def get_valid_input(self, dataRange: range | list):
-        # ** Vars **
         invalidInputMessage = colored(
             "\n\n     I appologise, but this response is either invalid or hasn't been added to the game yet."
             "\n     please try again\n",
@@ -168,15 +172,14 @@ class TakesInput(
         while True:
             try:
                 if isinstance(dataRange, range) or (
-                    isinstance(dataRange, list) and isinstance(option, int)
-                    for option in dataRange
+                    isinstance(dataRange, list) and isinstance(dataIn, int)
                 ):  # if it's a range of numbers
                     intData = int(dataIn)
                     if intData in dataRange:
                         validData = intData
                         break
                     else:
-                        self.display_text(invalidInputMessage)  # type: ignore : This error is due to people being a global defined in AlmostGone.
+                        self.display_text(invalidInputMessage)
                         dataIn = self.get_user_input()
                 elif isinstance(dataRange, list):  # if it's a list of text responses
                     if dataIn in dataRange:
@@ -185,14 +188,14 @@ class TakesInput(
                     else:
                         self.display_text(invalidInputMessage)
                         dataIn = self.get_user_input()
-            except:  # noqa # type: ignore : While a bare except is not ideal, neither is dealing with raw user input
+            except:  # noqa While a bare except is not ideal, neither is dealing with raw user input
                 # TODO: Restrict to the errors expected
                 self.display_text(invalidInputMessage)
                 dataIn = self.get_user_input()
 
         return validData
 
-    def getChoice(
+    def get_choice(
         self,
         message,
         dataRange: range | list,
@@ -205,25 +208,14 @@ class TakesInput(
         print()
         return validData
 
-    def displayChoice(
+    def display_choice(
         self,
-        displayChoices: list[str],
+        display_choices: list[str],
         indent: str | int = 0,
         color: str | tuple[int, int, int] | None = None,
     ):
-        for i in range(len(displayChoices)):
-            self.display_text(f"{indent}:t:[{i + 1}] {displayChoices[i]}", color=color)
-
-    # TODO: This code is currently unused. Evaluate if it should be deleted.
-    def invalidResponse(self) -> str:
-        self.display_text(
-            "\n\n     I appologise, but this response is either invalid or hasn't been added to the game yet."
-            "\n     Please try again\n",
-            color="magenta",
-        )
-        inputRetry = self.get_user_input()
-        print()
-        return inputRetry  ### NOTE: Now returns the input so that it can be fed back into the dealWithInput function
+        for i in range(len(display_choices)):
+            self.display_text(f"{indent}:t:[{i + 1}] {display_choices[i]}", color=color)
 
 
 # The Class that all Playable Classes Inherit
@@ -356,7 +348,7 @@ class Display(DisplaysText):
         textToDisplay: str | list,
         indent: int | str = 1,
         new_line_number: int = 0,
-        speaker: Person | None = None,  # noqa
+        speaker=None,
         lull: bool = True,
     ):
         self.textToDisplay = textToDisplay
@@ -405,8 +397,8 @@ class Choice(
         self,
         thingsToDo: list,
         textToDisplay: str | None = None,
-        toDoDisplayText: (list | None) = None,
-        speaker: Person | None = None,  # noqa
+        toDoDisplayText: list | None = None,
+        speaker=None,
     ):
         self.textToDisplay = textToDisplay
         self.thingsToDo = thingsToDo
@@ -433,9 +425,11 @@ class Choice(
 
         if self.textToDisplay is not None:
             print(indent + self.textToDisplay)
-        self.displayChoice(displayList, indent=indent)
-        choice = self.getChoice(None, range(1, len(self.thingsToDo) + 1))
-        switchTo = self.thingsToDo[choice - 1]  # type: ignore
+        self.display_choice(displayList, indent=indent)
+        choice = self.get_choice(None, range(1, len(self.thingsToDo) + 1))
+        switchTo = self.thingsToDo[
+            int(choice) - 1
+        ]  # NB: This will have to be changed if Choice ever allows thingsToDo to be a dict
         # TODO: Get this to work for y/n and other custom option types (so that a custom list can be used - change it so that it can be a dictionary)
         # TODO: Troubleshoot - currently loops choice although returns str
         return switchTo
@@ -463,7 +457,6 @@ class Conditional(
         switchTo = 1
 
         for condition, story in zip(self.conditionsForStoryLine, self.storyToUse):
-            conditionIsTrue = False
             if callable(condition):
                 conditionIsTrue = condition(player, place)
             else:
@@ -622,7 +615,7 @@ class Item(TakesInput):
         add_health,
         add_damage,
         add_defense,
-        knowledge: Knowledge,
+        knowledge: Knowledge | list,
         discover_message: str,
         keepable: bool,
     ):
@@ -761,12 +754,9 @@ class Place(Playable):
     def addSubPlace(
         self,
         name_of_subplace: str,
-        message: str,
         interact_story: list,
         items_in: dict[str, Item],
         opened: bool = False,
-        show_in_options: bool = True,
-        in_options_message: None | str = None,
     ):
         self.places[name_of_subplace] = SubPlace(
             name_of_subplace, interact_story, items_in, opened

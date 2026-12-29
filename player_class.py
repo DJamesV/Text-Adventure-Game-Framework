@@ -1,6 +1,6 @@
 from termcolor import colored
 
-from common_classes import *  # noqa - Tighten imports once more polished
+from common_classes import *
 
 
 class Player:
@@ -30,7 +30,7 @@ class Player:
         self.roads_traveled = []
         self.inventory = {}
 
-    def updateStats(
+    def update_stats(
         self,
         hp_mod,
         max_hp_mod,
@@ -50,13 +50,13 @@ class Player:
         self.exp += exp_mod
         self.max_exp += max_exp_mod
 
-    def updateHp(self, hp_mod):
+    def update_hp(self, hp_mod):
         self.hp += hp_mod
         self.hp = max(0, min(self.hp, self.max_hp))
 
     def update_exp(self, exp_mod):
         self.exp += exp_mod
-        print("")
+        print()
         if self.exp >= self.max_exp:
             self.level_up(exp_mod)
         else:
@@ -158,7 +158,7 @@ class Player:
         # else:
         #     printSystem("\nInvalid action.")
 
-    def gain_knowledge(self, knowledge: Knowledge):  # noqa - Tighten imports
+    def gain_knowledge(self, knowledge: Knowledge):
         print(f"    You realize that {colored(knowledge.knowledge, self.player_color)}")
         PlayerUpdater("secrets", knowledge.knowledge, "add", knowledge.name).do(
             self, None
