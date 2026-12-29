@@ -1,5 +1,5 @@
 from common_classes import *
-from state import Persons, Places
+from state import Persons, Places, Routes, Scenes, player
 
 Persons["James"] = Person(
     name="James",
