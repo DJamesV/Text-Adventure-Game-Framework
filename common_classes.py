@@ -60,13 +60,6 @@ class SwitchToTypes(Enum):
     IndexOffset = "IndexOffset"
 
 
-# Aspect-to-Color Mapping
-aspectColors = {
-    "sorrow": "blue",
-    "anger": "red",
-    "happiness": "yellow",
-}
-
 ### --------------------------- Parent Classes --------------------------------
 
 
@@ -412,9 +405,7 @@ class Choice(
         self,
         thingsToDo: list,
         textToDisplay: str | None = None,
-        toDoDisplayText: (
-            list | None
-        ) = None,  # TODO: Change to None, adjust do function to deal with None appropriately
+        toDoDisplayText: (list | None) = None,
         speaker: Person | None = None,  # noqa
     ):
         self.textToDisplay = textToDisplay
@@ -558,7 +549,7 @@ class PlayerUpdater:
         self.operation = operation
         self.key = key
 
-    def do(self, player, place):
+    def do(self, player, _place):
         if not hasattr(player, self.variable):
             raise AttributeError(f"Player has no variable '{self.variable}'")
 
@@ -634,7 +625,6 @@ class Item(TakesInput):
         knowledge: Knowledge,
         discover_message: str,
         keepable: bool,
-        aspect="none",
     ):
         self.name = name
         self.add_health = add_health
@@ -643,7 +633,10 @@ class Item(TakesInput):
         self.knowledge = knowledge
         self.discover_message = discover_message
         self.keepable = keepable
-        self.aspect = aspect
+
+    def get_item_color(self) -> str | None:
+        """Color for this item's name. Custom item classes override this."""
+        return None
 
     def do(self, player, place):
         """
@@ -655,7 +648,7 @@ class Item(TakesInput):
         print(
             self.display_text(
                 f"{self.discover_message}"
-                f"Do you want to keep {colored(self.name, aspectColors[self.aspect])}? [y/n]"
+                f"Do you want to keep {colored(self.name, self.get_item_color())}? [y/n]"
             )
         )
         answer = self.get_valid_input(["y", "n"])
@@ -665,35 +658,6 @@ class Item(TakesInput):
             place.items_in.pop(self.name)
 
         return 1
-
-    # TODO/NOTE: This is actually a function specific to my friend's text adventure game.
-    # I don't plan on keeping it in the framework, but I leave it here because I think it's good to consider
-    # how things *like* this are going to work. Will people be able to code their own functions for text that
-    # they use often or is often repeated in their story? How will that get implemented?
-    # By the way, the emptyInput is (I'm fairly certain) from when my friend was writing this and before I wrote
-    # the Lull class.
-    def printFavor(self, aspect, playerColor):
-        if aspect == "anger":
-            print(
-                colored("\n     ANGER ", "red", attrs=["bold"])
-                + colored("smiles upon you.", playerColor)
-                + colored("\n\n> ", "light_green")
-            )
-            emptyInput = input()
-        elif aspect == "happiness":
-            print(
-                colored("\n     HAPPINESS ", "yellow", attrs=["bold"])
-                + colored("smiles upon you.", playerColor)
-                + colored("\n\n> ", "light_green")
-            )
-            emptyInput = input()
-        elif aspect == "sorrow":
-            print(
-                colored("\n     SORROW ", "blue", attrs=["bold"])
-                + colored("smiles upon you.", playerColor)
-                + colored("\n\n> ", "light_green")
-            )
-            emptyInput = input()  # noqa
 
 
 class Scene(Playable):
